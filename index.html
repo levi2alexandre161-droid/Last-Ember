@@ -246,7 +246,134 @@ var camRay=new THREE.Raycaster();
 var fireLookId=null;
 var fireLookX=0,fireLookY=0;
 /* ===== FIM DA GAVETA 6 ===== */
+ 
+ 
+ 
+ 
+ /* ===== GAVETA 6,5 : SENSAÇÃO DE JOGO (som, recuo, mira, indicador de dano) ===== */
+var BODY_DMG=34,HEAD_DMG=100;
+var spread=0,recoilAcc=0,moveAmt=0,lastShotT=-1,crossScale=1;
+var hurtAtt=null,hurtAttT=0,hurtX=0,hurtZ=0,indShown=false,lastHurtSnd=-1;
+var hitEl=$('hit'),crossEl=$('cross'),dmgEl=$('damageCounter');
 
+var indEl=document.createElement('div');
+indEl.style.cssText='position:fixed;left:50%;top:50%;width:0;height:0;z-index:10;pointer-events:none;opacity:0';
+var indArrow=document.createElement('div');
+indArrow.style.cssText='position:absolute;left:-16px;top:-100px;width:0;height:0;border-left:16px solid transparent;border-right:16px solid transparent;border-bottom:28px solid rgba(255,40,40,.92)';
+indEl.appendChild(indArrow);
+document.body.appendChild(indEl);
+
+var AC=window.AudioContext||window.webkitAudioContext;
+var actx=null;
+function unlockAudio(){
+  try{
+    if(!actx&&AC)actx=new AC();
+    if(actx&&actx.state==='suspended')actx.resume();
+  }catch(e){}
+  if(actx&&actx.state==='running'){
+    document.removeEventListener('touchend',unlockAudio);
+    document.removeEventListener('click',unlockAudio);
+    document.removeEventListener('mousedown',unlockAudio);
+    document.removeEventListener('keydown',unlockAudio);
+  }
+}
+document.addEventListener('touchend',unlockAudio);
+document.addEventListener('click',unlockAudio);
+document.addEventListener('mousedown',unlockAudio);
+document.addEventListener('keydown',unlockAudio);
+
+function tone(f1,f2,dur,type,vol,delay){
+  if(!actx||actx.state!=='running')return;
+  try{
+    var t0=actx.currentTime+(delay||0);
+    var o=actx.createOscillator(),g=actx.createGain();
+    o.type=type;
+    o.frequency.setValueAtTime(f1,t0);
+    if(f2!==f1)o.frequency.exponentialRampToValueAtTime(f2,t0+dur);
+    g.gain.setValueAtTime(vol,t0);
+    g.gain.exponentialRampToValueAtTime(0.001,t0+dur);
+    o.connect(g);
+    g.connect(actx.destination);
+    o.start(t0);
+    o.stop(t0+dur+0.02);
+  }catch(e){}
+}
+function sfxHit(head,kill){
+  if(head){
+    tone(2000,2000,0.05,'triangle',0.2,0);
+    tone(2800,2800,0.09,'triangle',0.18,0.05);
+  }else{
+    tone(1300,900,0.06,'square',0.1,0);
+  }
+  if(kill)tone(600,180,0.2,'sawtooth',0.12,0.06);
+}
+function sfxHurt(){
+  if(now-lastHurtSnd<0.15)return;
+  lastHurtSnd=now;
+  tone(170,70,0.14,'sawtooth',0.18,0);
+}
+
+function showHitMarker(head,kill){
+  hitEl.style.color=(head||kill)?'#ff3333':'#ffffff';
+  hitEl.style.transform='scale('+(kill?1.9:(head?1.5:1))+')';
+  hitT=(head||kill)?0.26:0.15;
+  sfxHit(head,kill);
+}
+
+function markHurtFrom(att){
+  if(!att||att===P)return;
+  hurtAtt=att;
+  hurtX=att.pos.x;
+  hurtZ=att.pos.z;
+  hurtAttT=1.4;
+}
+function updateIndicator(dt){
+  if(hurtAttT>0){
+    hurtAttT-=dt;
+    if(hurtAtt&&hurtAtt.alive){hurtX=hurtAtt.pos.x;hurtZ=hurtAtt.pos.z;}
+    var rel=Math.atan2(-(hurtX-P.pos.x),-(hurtZ-P.pos.z))-yaw;
+    rel=((rel+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;
+    indEl.style.transform='rotate('+(-rel*57.2958).toFixed(1)+'deg)';
+    indEl.style.opacity=Math.max(0,Math.min(1,hurtAttT/0.6));
+    indShown=true;
+  }else if(indShown){
+    indEl.style.opacity=0;
+    indShown=false;
+  }
+}
+
+function currentSpread(){
+  var s=0.004+spread*0.035+moveAmt*0.012;
+  if(!P.onGround)s+=0.03;
+  return s;
+}
+function applyRecoil(){
+  var up=0.0045+spread*0.0035;
+  pitch=Math.min(1.45,pitch+up);
+  yaw+=(Math.random()-0.5)*0.004*(1+spread);
+  recoilAcc=Math.min(0.14,recoilAcc+up);
+  spread=Math.min(1,spread+0.16);
+  lastShotT=now;
+}
+function updateFeel(dt){
+  var m=Math.hypot(joyX+keyX,joyY+keyY);
+  moveAmt=(P.alive&&m>0.15)?Math.min(1,m):0;
+  var idle=now-lastShotT;
+  if(idle>0.12)spread=Math.max(0,spread-dt*2.2);
+  if(idle>0.15&&recoilAcc>0){
+    var r=Math.min(recoilAcc,dt*0.25);
+    pitch=Math.max(-1.45,pitch-r);
+    recoilAcc-=r;
+  }
+  var cs=1+spread*1.1+moveAmt*0.25+(P.onGround?0:0.4);
+  crossScale+=(cs-crossScale)*Math.min(1,dt*14);
+  crossEl.style.transform='scale('+crossScale.toFixed(2)+')';
+  updateIndicator(dt);
+}
+/* ===== FIM DA GAVETA 6,5 ===== */
+ 
+ 
+ 
 /* ===== GAVETA 7: SKIN E ANIMAÇÕES ===== */
 var dbgEl=$('dbg');
 var skinStatus='Skin: carregando...';
@@ -661,10 +788,14 @@ function botFire(b){
   tracer(vA,vC,1);
   if(hit)damage(t,t.isPlayer?9:20,b);
 }
-function damage(e,amt,att){
+function damage(e,amt,att,head){
   if(!e.alive)return;
   e.hp-=amt;
-  if(e.isPlayer)hurt=0.6;
+  if(e.isPlayer){
+    hurt=0.6;
+    markHurtFrom(att);
+    sfxHurt();
+  }
 
   if(att===P&&e.team!==P.team){
     if(damageTarget!==e){
@@ -672,8 +803,16 @@ function damage(e,amt,att){
       damageTotal=0;
     }
     damageTotal+=Math.min(amt,Math.max(0,e.hp+amt));
-    $('damageCounter').textContent='DANO: '+Math.round(damageTotal);
-    $('damageCounter').style.opacity=1;
+    if(head){
+      dmgEl.textContent='HEADSHOT! '+Math.round(damageTotal);
+      dmgEl.style.color='#ff4040';
+      dmgEl.style.fontSize='19px';
+    }else{
+      dmgEl.textContent='DANO: '+Math.round(damageTotal);
+      dmgEl.style.color='#ffd400';
+      dmgEl.style.fontSize='15px';
+    }
+    dmgEl.style.opacity=1;
     damageVisibleUntil=now+3;
     damageFadeUntil=0;
   }
@@ -761,6 +900,7 @@ function respawnPlayer(){
   P.vy=0;P.onGround=true;P.hp=100;P.alive=true;
   yaw=0;pitch=0;
   ammo=MAG;reserve=RESERVE_START;reloading=false;
+  spread=0;recoilAcc=0;hurtAttT=0;
   showMsg('RENASCEU',1);
 }
 function startReload(){
@@ -769,9 +909,10 @@ function startReload(){
 function playerShoot(){
   camera.getWorldPosition(vA);
   camera.getWorldDirection(vD);
-  vD.x+=(Math.random()-0.5)*0.015;
-  vD.y+=(Math.random()-0.5)*0.015;
-  vD.z+=(Math.random()-0.5)*0.015;
+  var sp=currentSpread();
+  vD.x+=(Math.random()-0.5)*sp;
+  vD.y+=(Math.random()-0.5)*sp;
+  vD.z+=(Math.random()-0.5)*sp;
   vD.normalize();
   var targets=obst.slice();
   for(var i=0;i<bots.length;i++){
@@ -787,9 +928,9 @@ function playerShoot(){
     end=hits[0].point;
     var o=hits[0].object,bt=o.userData.bot;
     if(bt&&bt.team!==0){
-      damage(bt,o.userData.head?100:34,P);
-      hitT=0.15;
-      $('hit').style.color=o.userData.head?'#ff3333':'#ffffff';
+      var isHead=!!o.userData.head;
+      damage(bt,isHead?HEAD_DMG:BODY_DMG,P,isHead);
+      showHitMarker(isHead,!bt.alive);
     }
   }
   if(thirdPerson){
@@ -952,15 +1093,16 @@ function update(dt){
     ammo--;
     kick=Math.min(kick+0.05,0.12);
     flashT=0.04;
-    pitch=Math.min(1.45,pitch+0.004);
     playerShoot();
+    applyRecoil();
     if(ammo===0)startReload();
   }
   kick=Math.max(0,kick-dt*0.5);
   gun.position.z=-0.5+kick;
-  gun.rotation.x+=((reloading?-0.7:0)-gun.rotation.x)*Math.min(1,dt*10);
+  gun.rotation.x+=((reloading?-0.7:kick*1.6)-gun.rotation.x)*Math.min(1,dt*10);
   flash.visible=flashT>0;
   flashT-=dt;
+  updateFeel(dt);
 
   for(var i=0;i<bots.length;i++)updateBot(bots[i],dt);
 
