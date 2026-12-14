@@ -267,7 +267,7 @@ var skinPaths=[
   'skins/soldado_leve.glb',
   '../skins/soldado_leve.glb'
 ];
-var animDirs=['../animacoes/','animacoes/','./'];
+var animDirs=['../animacoes/','animacoes/','./','../','modelos_e_skins/','modelos e skins/'];
 var animationFiles=[
   ['death','Death_From_The_Front'],
   ['fire','Firing_Rifle'],
@@ -308,8 +308,31 @@ function tryLoad(loader,urls,ok,fail){
     });
   })(0);
 }
+
+function tryLoadMixed(urls,ok,fail){
+  var best='';
+  (function step(i){
+    if(i>=urls.length){fail(best||'arquivo não encontrado');return;}
+    var u=urls[i];
+    var isGlb=/\.glb$/i.test(u);
+    var ldr=isGlb?gltfLoader:fbxLoader;
+    if(!ldr){step(i+1);return;}
+    ldr.load(encodeURI(u),function(res){
+      try{ok(res,u);}catch(ex){fail('erro: '+(ex&&ex.message?ex.message:ex));}
+    },undefined,function(e){
+      var m=(e&&e.message)?e.message:'';
+      if(m&&!/404|fetch|responded|network/i.test(m))best=m;
+      step(i+1);
+    });
+  })(0);
+}
+
 function nameVariants(base){
-  return [base+'.fbx',base.replace(/ /g,'_')+'.fbx',base.replace(/ /g,'')+'.fbx'];
+  var b1=base,b2=base.replace(/ /g,'_'),b3=base.toLowerCase();
+  return [
+    b2+'.glb',b1+'.glb',b3+'.glb',
+    b2+'.fbx',b1+'.fbx',b3+'.fbx'
+  ];
 }
 function norm(n){
   return String(n).toLowerCase().replace(/mixamorig/g,'').replace(/[^a-z0-9]/g,'');
@@ -375,8 +398,8 @@ function loadSoldier(){
   });
 }
 function loadAnimations(){
-  if(!fbxLoader){
-    animErr='FBXLoader não carregou';
+  if(!gltfLoader&&!fbxLoader){
+    animErr='Loaders não carregaram';
     refreshDbg();
     return;
   }
@@ -386,9 +409,9 @@ function loadAnimations(){
       for(var d=0;d<animDirs.length;d++){
         for(var v=0;v<vars.length;v++)urls.push(animDirs[d]+vars[v]);
       }
-      tryLoad(fbxLoader,urls,function(fbx){
-        if(fbx.animations&&fbx.animations.length){
-          rawClips[entry[0]]=fbx.animations[0];
+      tryLoadMixed(urls,function(res){
+        if(res.animations&&res.animations.length){
+          rawClips[entry[0]]=res.animations[0];
           animOk++;
           tryBuildClips();
         }else{
@@ -485,6 +508,7 @@ function updatePlayerAnimation(){
   }
 }
 /* ===== FIM DA GAVETA 7 ===== */
+
 
 
 
